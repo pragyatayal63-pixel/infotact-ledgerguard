@@ -77,3 +77,5 @@ export default defineConfig([
 - **26 Nov Update:** Reviewed React dashboard components and verified state management for Overview and Analytics tabs.
 
 - **27 Nov Update:** Checked Express API routes, CORS headers, and error-handling middleware for Billing Ledger requests.
+
+- **28 Nov Update:** Validated Redis distributed lock behavior and tested concurrent transaction handling on backend.
