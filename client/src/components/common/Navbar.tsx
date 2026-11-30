@@ -1,46 +1,89 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { useLocation, Link } from 'react-router-dom';
 import {
   Search,
   Bell,
   Menu,
-  ChevronDown,
   Building2,
-  CheckCircle2,
-  AlertTriangle,
-  Info,
-  RotateCcw,
   LogOut,
-  X,
   User,
+  ChevronRight,
+  ChevronDown,
+  X,
 } from 'lucide-react';
-import type { DashboardTab, NotificationItem, Tenant, UserProfile } from '../../types/dashboard';
+import type { NotificationItem, Tenant, UserProfile } from '../../types/dashboard';
 import type { CompanyProfile } from '../../api/types';
+import { NotificationPanel } from './NotificationPanel';
 
 interface NavbarProps {
-  currentTab: DashboardTab;
   user: UserProfile;
   company?: CompanyProfile | null;
   activeTenant: Tenant;
   notifications: NotificationItem[];
   onMarkNotificationsAsRead: () => void;
+  onMarkNotificationAsRead?: (id: string) => void;
+  onDismissNotification?: (id: string) => void;
+  onClearAllNotifications?: () => void;
   onLogout: () => void;
   onOpenMobileSidebar: () => void;
   searchTerm: string;
   onSearchChange: (value: string) => void;
 }
 
+interface RouteMeta {
+  title: string;
+  breadcrumb: string;
+  subtitle: string;
+}
+
+const ROUTE_CONFIG: Record<string, RouteMeta> = {
+  '/dashboard': {
+    title: 'Overview',
+    breadcrumb: 'Overview',
+    subtitle: 'Multi-tenant billing metrics, real-time consumption, and recent events',
+  },
+  '/dashboard/ledger': {
+    title: 'Idempotent Ledger',
+    breadcrumb: 'Idempotent Ledger',
+    subtitle: 'Idempotent transactional event log and ACID state verification',
+  },
+  '/dashboard/analytics': {
+    title: 'Usage & Analytics',
+    breadcrumb: 'Usage & Analytics',
+    subtitle: 'Historical compute, API call distributions, and soft-cap budget alerts',
+  },
+  '/dashboard/db-pools': {
+    title: 'Dynamic DB Pools',
+    breadcrumb: 'Dynamic DB Pools',
+    subtitle: 'Dynamic Mongoose tenant cluster routing and benchmark statistics',
+  },
+  '/dashboard/audit': {
+    title: 'Audit & Resiliency',
+    breadcrumb: 'Audit & Resiliency',
+    subtitle: 'Zero-knowledge verification logs, timeout aborts, and state rollbacks',
+  },
+  '/dashboard/settings': {
+    title: 'Engine Settings',
+    breadcrumb: 'Engine Settings',
+    subtitle: 'Redis lock TTL parameters, RSA-256 key rotation, and isolated pools',
+  },
+};
+
 export const Navbar: React.FC<NavbarProps> = ({
-  currentTab,
   user,
   company,
   activeTenant,
   notifications,
   onMarkNotificationsAsRead,
+  onMarkNotificationAsRead = () => {},
+  onDismissNotification = () => {},
+  onClearAllNotifications = () => {},
   onLogout,
   onOpenMobileSidebar,
   searchTerm,
   onSearchChange,
 }) => {
+  const location = useLocation();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
 
@@ -49,37 +92,21 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const tabTitles: Record<DashboardTab, { title: string; subtitle: string }> = {
-    overview: {
-      title: 'Overview',
-      subtitle: 'Multi-tenant billing metrics, real-time consumption, and recent events',
-    },
-    ledger: {
-      title: 'Billing Ledger',
-      subtitle: 'Idempotent transactional event log and ACID state verification',
-    },
-    analytics: {
-      title: 'Usage & Analytics',
-      subtitle: 'Historical compute, API call distributions, and soft-cap budget alerts',
-    },
-    pools: {
-      title: 'Database Pools',
-      subtitle: 'Dynamic Mongoose tenant cluster routing and benchmark statistics',
-    },
-    audit: {
-      title: 'Audit & Resiliency',
-      subtitle: 'Zero-knowledge verification logs, timeout aborts, and state rollbacks',
-    },
-    settings: {
-      title: 'Engine Configuration',
-      subtitle: 'Redis lock TTL parameters, RSA-256 key rotation, and isolated pools',
-    },
-  };
+  // Derive title, breadcrumb and subtitle dynamically from current pathname
+  const currentMeta = useMemo(() => {
+    const path = location.pathname.replace(/\/+$/, '') || '/dashboard';
+    if (ROUTE_CONFIG[path]) {
+      return ROUTE_CONFIG[path];
+    }
+    // Match prefix if any trailing segments exist
+    const matchedKey = Object.keys(ROUTE_CONFIG).find((k) => k !== '/dashboard' && path.startsWith(k));
+    if (matchedKey) {
+      return ROUTE_CONFIG[matchedKey];
+    }
+    return ROUTE_CONFIG['/dashboard'];
+  }, [location.pathname]);
 
-  const { title } = tabTitles[currentTab] || {
-    title: 'Dashboard',
-    subtitle: 'Enterprise Billing & System Metrics',
-  };
+  const isOverview = location.pathname.replace(/\/+$/, '') === '/dashboard';
 
   // Close menus on outside click
   useEffect(() => {
@@ -101,7 +128,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="sticky top-0 z-30 h-18 bg-white/95 backdrop-blur-md border-b border-slate-200/90 px-4 sm:px-6 lg:px-8">
       <div className="h-full flex items-center justify-between gap-4">
-        {/* Left: Mobile hamburger & Page Title */}
+        {/* Left: Mobile hamburger, Breadcrumbs & Dynamic Page Title */}
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onOpenMobileSidebar}
@@ -111,9 +138,28 @@ export const Navbar: React.FC<NavbarProps> = ({
             <Menu size={20} />
           </button>
 
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight truncate">
-              {title}
+          <div className="min-w-0 flex flex-col justify-center">
+            {/* Route-Aware Breadcrumb */}
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-[11px] font-medium text-slate-400">
+              <Link
+                to="/dashboard"
+                className="hover:text-blue-600 transition-colors"
+              >
+                Dashboard
+              </Link>
+              {!isOverview && (
+                <>
+                  <ChevronRight size={12} className="text-slate-300 shrink-0" />
+                  <span className="text-slate-600 font-semibold truncate">
+                    {currentMeta.breadcrumb}
+                  </span>
+                </>
+              )}
+            </nav>
+
+            {/* Dynamic Active Header Title */}
+            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate leading-tight">
+              {currentMeta.title}
             </h1>
           </div>
         </div>
@@ -164,82 +210,26 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="relative" ref={notifRef}>
             <button
               onClick={() => setShowNotifications(!showNotifications)}
-              className="relative p-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer shadow-2xs"
-              aria-label="View notifications"
+              className="relative p-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+              aria-label={`View notifications (${unreadCount} unread)`}
             >
               <Bell size={17} />
               {unreadCount > 0 && (
-                <span className="absolute top-1 right-1 w-2 h-2 bg-blue-600 rounded-full" />
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] bg-blue-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1 shadow-xs border-2 border-white">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
               )}
             </button>
 
-            {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 sm:w-88 bg-white rounded-2xl shadow-xl border border-slate-200 py-3 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                <div className="px-4 pb-2.5 border-b border-slate-100 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-semibold text-slate-900 text-xs">
-                      Notifications
-                    </h3>
-                    {unreadCount > 0 && (
-                      <span className="bg-blue-50 text-blue-700 text-[10px] px-2 py-0.5 rounded-full font-medium">
-                        {unreadCount} new
-                      </span>
-                    )}
-                  </div>
-                  {unreadCount > 0 && (
-                    <button
-                      onClick={onMarkNotificationsAsRead}
-                      className="text-[11px] text-blue-600 hover:text-blue-700 font-medium cursor-pointer"
-                    >
-                      Mark all read
-                    </button>
-                  )}
-                </div>
-
-                <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-                  {notifications.length === 0 ? (
-                    <div className="py-8 text-center text-slate-400 text-xs">
-                      No notifications yet
-                    </div>
-                  ) : (
-                    notifications.map((item) => (
-                      <div
-                        key={item.id}
-                        className={`p-3 sm:px-4 hover:bg-slate-50 transition-colors flex items-start gap-3 ${
-                          !item.read ? 'bg-blue-50/40' : ''
-                        }`}
-                      >
-                        <div className="mt-0.5 shrink-0">
-                          {item.type === 'success' && (
-                            <CheckCircle2 size={15} className="text-emerald-500" />
-                          )}
-                          {item.type === 'alert' && (
-                            <AlertTriangle size={15} className="text-rose-500" />
-                          )}
-                          {item.type === 'rollback' && (
-                            <RotateCcw size={15} className="text-amber-500" />
-                          )}
-                          {item.type === 'info' && (
-                            <Info size={15} className="text-blue-500" />
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-semibold text-slate-900 leading-tight">
-                            {item.title}
-                          </p>
-                          <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                            {item.message}
-                          </p>
-                          <span className="text-[10px] text-slate-400 mt-1 inline-block">
-                            {item.time}
-                          </span>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
+            <NotificationPanel
+              isOpen={showNotifications}
+              onClose={() => setShowNotifications(false)}
+              notifications={notifications}
+              onMarkAllAsRead={onMarkNotificationsAsRead}
+              onMarkAsRead={onMarkNotificationAsRead}
+              onDismiss={onDismissNotification}
+              onClearAll={onClearAllNotifications}
+            />
           </div>
 
           {/* User Profile Dropdown */}

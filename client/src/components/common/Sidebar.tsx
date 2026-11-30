@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLocation, Link } from 'react-router-dom';
 import {
   ShieldCheck,
   LayoutDashboard,
@@ -11,11 +12,9 @@ import {
   X,
   CreditCard,
 } from 'lucide-react';
-import type { DashboardTab, Tenant, UserProfile } from '../../types/dashboard';
+import type { Tenant, UserProfile } from '../../types/dashboard';
 
 interface SidebarProps {
-  currentTab: DashboardTab;
-  onSelectTab: (tab: DashboardTab) => void;
   activeTenant: Tenant;
   user: UserProfile;
   onLogout: () => void;
@@ -24,29 +23,31 @@ interface SidebarProps {
 }
 
 interface NavItem {
-  id: DashboardTab;
+  id: string;
+  path: string;
   label: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
 }
 
 const navItems: NavItem[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'ledger', label: 'Idempotent Ledger', icon: Receipt },
-  { id: 'analytics', label: 'Usage & Analytics', icon: BarChart3 },
-  { id: 'pools', label: 'Dynamic DB Pools', icon: Database },
-  { id: 'audit', label: 'Audit & Resiliency', icon: FileCheck2 },
-  { id: 'settings', label: 'Engine Settings', icon: Settings },
+  { id: 'overview', path: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+  { id: 'ledger', path: '/dashboard/ledger', label: 'Idempotent Ledger', icon: Receipt },
+  { id: 'analytics', path: '/dashboard/analytics', label: 'Usage & Analytics', icon: BarChart3 },
+  { id: 'pools', path: '/dashboard/db-pools', label: 'Dynamic DB Pools', icon: Database },
+  { id: 'audit', path: '/dashboard/audit', label: 'Audit & Resiliency', icon: FileCheck2 },
+  { id: 'settings', path: '/dashboard/settings', label: 'Engine Settings', icon: Settings },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
-  currentTab,
-  onSelectTab,
   activeTenant,
   user,
   onLogout,
   isMobileOpen,
   onCloseMobile,
 }) => {
+  const location = useLocation();
+  const currentPath = location.pathname.replace(/\/+$/, '') || '/dashboard';
+
   return (
     <>
       {/* Mobile Backdrop */}
@@ -66,13 +67,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         {/* Brand Header */}
         <div className="h-18 px-5 flex items-center justify-between border-b border-slate-100">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shadow-sm shadow-blue-600/30 text-white">
+          <Link
+            to="/dashboard"
+            onClick={onCloseMobile}
+            className="flex items-center gap-3 cursor-pointer group"
+          >
+            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shadow-sm shadow-blue-600/30 text-white group-hover:bg-blue-700 transition-colors">
               <ShieldCheck size={20} />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-bold text-slate-900 text-base tracking-tight">
+                <span className="font-bold text-slate-900 text-base tracking-tight group-hover:text-blue-600 transition-colors">
                   LedgerGuard
                 </span>
               </div>
@@ -80,7 +85,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 Multi-Tenant Billing Engine
               </p>
             </div>
-          </div>
+          </Link>
 
           <button
             onClick={onCloseMobile}
@@ -118,17 +123,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </p>
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = currentTab === item.id;
+            const isActive =
+              item.path === '/dashboard'
+                ? currentPath === '/dashboard'
+                : currentPath.startsWith(item.path);
+
             return (
-              <button
+              <Link
                 key={item.id}
-                onClick={() => {
-                  onSelectTab(item.id);
-                  onCloseMobile();
-                }}
+                to={item.path}
+                onClick={onCloseMobile}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-blue-50 text-blue-700 font-semibold'
+                    ? 'bg-blue-50 text-blue-700 font-semibold shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                 }`}
               >
@@ -137,7 +144,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className={isActive ? 'text-blue-600' : 'text-slate-400'}
                 />
                 <span>{item.label}</span>
-              </button>
+              </Link>
             );
           })}
         </div>
