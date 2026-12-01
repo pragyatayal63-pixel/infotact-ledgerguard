@@ -81,3 +81,5 @@ export default defineConfig([
 - **28 Nov Update:** Validated Redis distributed lock behavior and tested concurrent transaction handling on backend.
 
 - **29 Nov Update:** Completed Week 3 frontend-backend integration checks and prepared branch documentation for Week 4.
+
+- **01 Dec Update:** Verified end-to-end API connectivity between React/Vite frontend and Express backend endpoints for LedgerGuard.
