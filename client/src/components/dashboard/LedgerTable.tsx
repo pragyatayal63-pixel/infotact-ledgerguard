@@ -1,11 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import {
   Search,
   CheckCircle2,
   Clock,
   RotateCcw,
   AlertOctagon,
-  FileSpreadsheet,
   Plus,
   ChevronLeft,
   ChevronRight,
@@ -14,8 +13,14 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   RefreshCw,
+  Filter,
+  Calendar,
+  DollarSign,
+  CheckCheck,
+  Download,
 } from 'lucide-react';
 import type { BillingTransaction } from '../../types/dashboard';
+import { exportTransactionsCsv } from '../../utils/exportUtils';
 
 interface LedgerTableProps {
   transactions: BillingTransaction[];
@@ -25,6 +30,29 @@ interface LedgerTableProps {
   isLoading?: boolean;
   error?: string | null;
   onRetry?: () => void;
+  tenantSlug?: string;
+}
+
+type StatusOption = 'all' | 'committed' | 'pending' | 'failed' | 'rolled_back';
+type TypeOption = 'all' | 'credit' | 'debit';
+
+// Helper to safely parse transaction timestamps (supports ISO strings & display dates)
+function parseTxDate(timestampStr: string): Date | null {
+  if (!timestampStr) return null;
+  const parsed = new Date(timestampStr);
+  if (!isNaN(parsed.getTime())) return parsed;
+  // If formatted like "Today at 04:32 PM" or "Yesterday at 09:20 PM"
+  const lower = timestampStr.toLowerCase();
+  const now = new Date();
+  if (lower.startsWith('today') || lower.startsWith('just now')) {
+    return now;
+  }
+  if (lower.startsWith('yesterday')) {
+    const yesterday = new Date();
+    yesterday.setDate(now.getDate() - 1);
+    return yesterday;
+  }
+  return null;
 }
 
 export const LedgerTable: React.FC<LedgerTableProps> = ({
@@ -35,51 +63,125 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
   isLoading = false,
   error = null,
   onRetry,
+  tenantSlug = 'tenant',
 }) => {
-  const [statusFilter, setStatusFilter] = useState<'all' | 'committed' | 'pending' | 'failed' | 'rolled_back'>('all');
+  // Advanced Filter States
+  const [statusFilter, setStatusFilter] = useState<StatusOption>('all');
+  const [typeFilter, setTypeFilter] = useState<TypeOption>('all');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
+  const [minAmount, setMinAmount] = useState<string>('');
+  const [maxAmount, setMaxAmount] = useState<string>('');
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState<boolean>(false);
+
+  // Export feedback toast
+  const [exportToast, setExportToast] = useState<'idle' | 'success' | 'empty'>('idle');
+  const exportToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showExportToast = useCallback((kind: 'success' | 'empty') => {
+    if (exportToastTimerRef.current) clearTimeout(exportToastTimerRef.current);
+    setExportToast(kind);
+    exportToastTimerRef.current = setTimeout(() => setExportToast('idle'), 3000);
+  }, []);
+
+  // Pagination & Modal
   const [selectedTx, setSelectedTx] = useState<BillingTransaction | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const itemsPerPage = 8;
 
-  // Filter logic
+  // Check if any non-default filter is actively applied
+  const hasActiveFilters = useMemo(() => {
+    return (
+      Boolean(searchTerm.trim()) ||
+      statusFilter !== 'all' ||
+      typeFilter !== 'all' ||
+      Boolean(startDate) ||
+      Boolean(endDate) ||
+      Boolean(minAmount) ||
+      Boolean(maxAmount)
+    );
+  }, [searchTerm, statusFilter, typeFilter, startDate, endDate, minAmount, maxAmount]);
+
+  // Clear all filters action
+  const handleClearAllFilters = () => {
+    onSearchChange('');
+    setStatusFilter('all');
+    setTypeFilter('all');
+    setStartDate('');
+    setEndDate('');
+    setMinAmount('');
+    setMaxAmount('');
+    setCurrentPage(1);
+  };
+
+  // Comprehensive Multi-dimensional Filter Logic
   const filtered = useMemo(() => {
+    const searchLower = searchTerm.trim().toLowerCase();
+    const minVal = minAmount ? parseFloat(minAmount) : null;
+    const maxVal = maxAmount ? parseFloat(maxAmount) : null;
+    const startDateTime = startDate ? new Date(startDate).setHours(0, 0, 0, 0) : null;
+    const endDateTime = endDate ? new Date(endDate).setHours(23, 59, 59, 999) : null;
+
     return transactions.filter((tx) => {
-      const matchSearch =
-        tx.eventId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (tx.accountId && tx.accountId.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        tx.serviceName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        tx.reference.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        tx.category.toLowerCase().includes(searchTerm.toLowerCase());
+      // 1. Text Search across event ID, account ID, service, reference, category
+      if (searchLower) {
+        const matchesSearch =
+          tx.eventId.toLowerCase().includes(searchLower) ||
+          (tx.accountId && tx.accountId.toLowerCase().includes(searchLower)) ||
+          tx.serviceName.toLowerCase().includes(searchLower) ||
+          tx.reference.toLowerCase().includes(searchLower) ||
+          tx.category.toLowerCase().includes(searchLower);
+        if (!matchesSearch) return false;
+      }
 
-      const matchStatus =
-        statusFilter === 'all' || tx.status === statusFilter;
+      // 2. Transaction Status
+      if (statusFilter !== 'all' && tx.status !== statusFilter) {
+        return false;
+      }
 
-      return matchSearch && matchStatus;
+      // 3. Transaction Type (Credit / Debit)
+      if (typeFilter !== 'all') {
+        const txType = tx.type || 'credit';
+        if (txType !== typeFilter) return false;
+      }
+
+      // 4. Amount Range
+      if (minVal !== null && !isNaN(minVal) && tx.amount < minVal) {
+        return false;
+      }
+      if (maxVal !== null && !isNaN(maxVal) && tx.amount > maxVal) {
+        return false;
+      }
+
+      // 5. Date Range
+      if (startDateTime !== null || endDateTime !== null) {
+        const txDate = parseTxDate(tx.timestamp);
+        if (txDate) {
+          const txTime = txDate.getTime();
+          if (startDateTime !== null && txTime < startDateTime) return false;
+          if (endDateTime !== null && txTime > endDateTime) return false;
+        }
+      }
+
+      return true;
     });
-  }, [transactions, searchTerm, statusFilter]);
+  }, [transactions, searchTerm, statusFilter, typeFilter, startDate, endDate, minAmount, maxAmount]);
 
+  // Pagination slices
   const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
   const currentItems = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
     return filtered.slice(start, start + itemsPerPage);
   }, [filtered, currentPage, itemsPerPage]);
 
-  const exportCSV = () => {
-    const headers = 'EventID,Account,Type,Amount,Currency,Status,CreatedTime,Reference\n';
-    const rows = filtered
-      .map(
-        (t) =>
-          `"${t.eventId}","${t.accountId || 'ACC001'}","${t.type || 'credit'}","${t.amount}","${t.currency || 'INR'}","${t.status}","${t.timestamp}","${t.reference}"`
-      )
-      .join('\n');
-    const blob = new Blob([headers + rows], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ledgerguard-records-${Date.now()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const exportCSV = useCallback(() => {
+    if (filtered.length === 0) {
+      showExportToast('empty');
+      return;
+    }
+    exportTransactionsCsv(filtered, tenantSlug, hasActiveFilters);
+    showExportToast('success');
+  }, [filtered, tenantSlug, hasActiveFilters, showExportToast]);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
@@ -93,7 +195,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 Idempotent Billing Ledger
               </h3>
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                {isLoading ? 'Loading...' : `${filtered.length} Records`}
+                {isLoading ? 'Loading...' : `${filtered.length} of ${transactions.length} Records`}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -101,7 +203,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {onRetry && (
               <button
                 onClick={onRetry}
@@ -112,14 +214,61 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                 <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
               </button>
             )}
+
             <button
-              onClick={exportCSV}
-              disabled={filtered.length === 0}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs cursor-pointer transition-colors disabled:opacity-40"
+              onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold shadow-xs cursor-pointer transition-colors ${
+                isFilterPanelOpen || hasActiveFilters
+                  ? 'bg-blue-50 border-blue-200 text-blue-700'
+                  : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+              }`}
             >
-              <FileSpreadsheet size={14} className="text-emerald-600" />
-              <span>Export CSV</span>
+              <Filter size={14} />
+              <span>Filters</span>
+              {hasActiveFilters && (
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+              )}
             </button>
+
+            {/* ── Export CSV button with inline toast feedback ── */}
+            <div className="relative">
+              <button
+                onClick={exportCSV}
+                disabled={isLoading}
+                title={
+                  filtered.length === 0
+                    ? 'No records to export'
+                    : hasActiveFilters
+                    ? `Export ${filtered.length} filtered record${filtered.length !== 1 ? 's' : ''} to CSV`
+                    : `Export all ${filtered.length} record${filtered.length !== 1 ? 's' : ''} to CSV`
+                }
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold shadow-xs cursor-pointer transition-all duration-200 ${
+                  exportToast === 'success'
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                    : exportToast === 'empty'
+                    ? 'bg-amber-50 border-amber-300 text-amber-700'
+                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                } disabled:opacity-40`}
+              >
+                {exportToast === 'success' ? (
+                  <CheckCheck size={14} className="text-emerald-600" />
+                ) : exportToast === 'empty' ? (
+                  <AlertOctagon size={14} className="text-amber-500" />
+                ) : (
+                  <Download size={14} className="text-emerald-600" />
+                )}
+                <span>
+                  {exportToast === 'success'
+                    ? 'Exported!'
+                    : exportToast === 'empty'
+                    ? 'No Records'
+                    : hasActiveFilters
+                    ? `Export Filtered (${filtered.length})`
+                    : 'Export CSV'}
+                </span>
+              </button>
+            </div>
+
             <button
               onClick={onOpenRecordModal}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs cursor-pointer transition-colors"
@@ -130,7 +279,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
           </div>
         </div>
 
-        {/* Filter and Search Bar */}
+        {/* Search Bar & Quick Status Tabs */}
         <div className="flex flex-col md:flex-row md:items-center gap-3">
           <div className="relative flex-1">
             <Search
@@ -157,7 +306,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
             )}
           </div>
 
-          {/* Status Tabs */}
+          {/* Quick Status Tabs */}
           <div className="flex items-center flex-wrap bg-slate-100/80 p-1 rounded-xl text-xs font-semibold self-start md:self-auto gap-1">
             <button
               onClick={() => {
@@ -226,6 +375,194 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Collapsible Advanced Filters Drawer */}
+        {isFilterPanelOpen && (
+          <div className="pt-3 pb-1 border-t border-slate-100 text-xs space-y-3 animate-in fade-in duration-150">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* Type Filter */}
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Transaction Type
+                </label>
+                <select
+                  value={typeFilter}
+                  onChange={(e) => {
+                    setTypeFilter(e.target.value as TypeOption);
+                    setCurrentPage(1);
+                  }}
+                  className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 outline-none focus:bg-white focus:border-blue-500 text-xs cursor-pointer"
+                >
+                  <option value="all">All Types (Credit &amp; Debit)</option>
+                  <option value="credit">Credit (+)</option>
+                  <option value="debit">Debit (-)</option>
+                </select>
+              </div>
+
+              {/* Min Amount */}
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1 flex items-center gap-1">
+                  <DollarSign size={13} className="text-slate-400" />
+                  Min Amount
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={minAmount}
+                  onChange={(e) => {
+                    setMinAmount(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="0.00"
+                  className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 outline-none focus:bg-white focus:border-blue-500 text-xs"
+                />
+              </div>
+
+              {/* Max Amount */}
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1 flex items-center gap-1">
+                  <DollarSign size={13} className="text-slate-400" />
+                  Max Amount
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={maxAmount}
+                  onChange={(e) => {
+                    setMaxAmount(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="No limit"
+                  className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 outline-none focus:bg-white focus:border-blue-500 text-xs"
+                />
+              </div>
+
+              {/* Date Range Start to End */}
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1 flex items-center gap-1">
+                  <Calendar size={13} className="text-slate-400" />
+                  Date Range
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="w-1/2 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 outline-none focus:bg-white focus:border-blue-500 text-[11px]"
+                  />
+                  <span className="text-slate-400 text-xs">&ndash;</span>
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => {
+                      setEndDate(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="w-1/2 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 outline-none focus:bg-white focus:border-blue-500 text-[11px]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {hasActiveFilters && (
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={handleClearAllFilters}
+                  className="flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                >
+                  <RotateCcw size={12} />
+                  <span>Reset All Filters</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Active Filters Pill Bar */}
+        {hasActiveFilters && (
+          <div className="flex items-center gap-2 flex-wrap pt-1 text-xs">
+            <span className="text-[11px] font-medium text-slate-400">Active Filters:</span>
+
+            {searchTerm && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px]">
+                Search: "{searchTerm}"
+                <button
+                  onClick={() => onSearchChange('')}
+                  className="hover:text-slate-900 cursor-pointer ml-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {statusFilter !== 'all' && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[11px]">
+                Status: {statusFilter.replace('_', ' ')}
+                <button
+                  onClick={() => setStatusFilter('all')}
+                  className="hover:text-blue-900 cursor-pointer ml-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {typeFilter !== 'all' && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px]">
+                Type: {typeFilter}
+                <button
+                  onClick={() => setTypeFilter('all')}
+                  className="hover:text-indigo-900 cursor-pointer ml-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {(minAmount || maxAmount) && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px]">
+                Amount: {minAmount ? `min $${minAmount}` : ''}{minAmount && maxAmount ? ' - ' : ''}{maxAmount ? `max $${maxAmount}` : ''}
+                <button
+                  onClick={() => {
+                    setMinAmount('');
+                    setMaxAmount('');
+                  }}
+                  className="hover:text-emerald-900 cursor-pointer ml-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            {(startDate || endDate) && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px]">
+                Date: {startDate || 'Start'} &rarr; {endDate || 'Now'}
+                <button
+                  onClick={() => {
+                    setStartDate('');
+                    setEndDate('');
+                  }}
+                  className="hover:text-amber-900 cursor-pointer ml-0.5"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+
+            <button
+              onClick={handleClearAllFilters}
+              className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 underline cursor-pointer ml-1"
+            >
+              Clear All
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Error state */}
@@ -288,27 +625,39 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                   </td>
                 </tr>
               ))
-            ) : currentItems.length === 0 ? (
-              // Empty State
+            ) : filtered.length === 0 ? (
+              // Empty Filtered State
               <tr>
                 <td colSpan={7} className="py-14 text-center text-slate-400">
                   <div className="max-w-xs mx-auto space-y-3">
                     <div className="w-10 h-10 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
-                      <Layers size={20} />
+                      <Filter size={20} />
                     </div>
                     <p className="font-semibold text-slate-700 text-sm">
-                      No transactions found — record your first transaction
+                      {hasActiveFilters ? 'No transactions match your filters' : 'No transactions found'}
                     </p>
-                    <p className="text-xs text-slate-400">
-                      Execute a credit or debit event with idempotency verification to populate the billing ledger.
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      {hasActiveFilters
+                        ? 'Try clearing or broadening your search criteria, amount thresholds, or date boundaries.'
+                        : 'Execute a credit or debit event with idempotency verification to populate the billing ledger.'}
                     </p>
-                    <button
-                      onClick={onOpenRecordModal}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                    >
-                      <Plus size={14} />
-                      <span>Record Transaction</span>
-                    </button>
+                    {hasActiveFilters ? (
+                      <button
+                        onClick={handleClearAllFilters}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                      >
+                        <RotateCcw size={14} />
+                        <span>Clear All Filters</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={onOpenRecordModal}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                      >
+                        <Plus size={14} />
+                        <span>Record Transaction</span>
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -365,7 +714,7 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
                         </span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-500 text-[11px]">
+                    <td className="py-3.5 px-4 text-slate-500 font-mono text-[11px]">
                       {tx.timestamp}
                     </td>
                     <td className="py-3.5 px-4 text-right">
@@ -388,43 +737,46 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
       </div>
 
       {/* Pagination Footer */}
-      {!isLoading && filtered.length > 0 && (
-        <div className="p-4 sm:px-6 bg-slate-50/60 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-slate-500">
-          <div>
-            Showing{' '}
-            <span className="font-semibold text-slate-700">
-              {(currentPage - 1) * itemsPerPage + 1}
-            </span>{' '}
-            to{' '}
-            <span className="font-semibold text-slate-700">
-              {Math.min(currentPage * itemsPerPage, filtered.length)}
-            </span>{' '}
-            of <span className="font-semibold text-slate-700">{filtered.length}</span> records
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            >
-              <ChevronLeft size={14} />
-              <span>Prev</span>
-            </button>
-            <span className="px-2 text-slate-600 font-semibold">
-              {currentPage} of {totalPages}
+      <div className="p-4 sm:px-6 bg-slate-50/60 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-slate-500">
+        <div>
+          Showing{' '}
+          <span className="font-semibold text-slate-700">
+            {filtered.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1}
+          </span>{' '}
+          to{' '}
+          <span className="font-semibold text-slate-700">
+            {Math.min(currentPage * itemsPerPage, filtered.length)}
+          </span>{' '}
+          of <span className="font-semibold text-slate-700">{filtered.length}</span> matching records
+          {transactions.length !== filtered.length && (
+            <span className="text-slate-400 ml-1">
+              (filtered from {transactions.length} total)
             </span>
-            <button
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            >
-              <span>Next</span>
-              <ChevronRight size={14} />
-            </button>
-          </div>
+          )}
         </div>
-      )}
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            disabled={currentPage === 1 || filtered.length === 0}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            <ChevronLeft size={14} />
+            <span>Prev</span>
+          </button>
+          <span className="px-2 text-slate-600 font-semibold">
+            {currentPage} of {totalPages}
+          </span>
+          <button
+            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            disabled={currentPage === totalPages || filtered.length === 0}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            <span>Next</span>
+            <ChevronRight size={14} />
+          </button>
+        </div>
+      </div>
 
       {/* Transaction Details Modal */}
       {selectedTx && (

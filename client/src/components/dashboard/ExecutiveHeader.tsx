@@ -41,7 +41,8 @@ export const ExecutiveHeader: React.FC<ExecutiveHeaderProps> = ({
       <div className="flex items-center gap-2.5 flex-wrap">
         <button
           onClick={onExportStatement}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+          aria-label="Export billing statement to CSV"
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-400"
         >
           <Download size={14} className="text-slate-500" />
           <span>Export Statement</span>
@@ -49,7 +50,8 @@ export const ExecutiveHeader: React.FC<ExecutiveHeaderProps> = ({
 
         <button
           onClick={onOpenRecordModal}
-          className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer"
+          aria-label="Record a new billing transaction event"
+          className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1"
         >
           <Plus size={15} />
           <span>Record Event</span>
