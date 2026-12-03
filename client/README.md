@@ -85,3 +85,5 @@ export default defineConfig([
 - **01 Dec Update:** Verified end-to-end API connectivity between React/Vite frontend and Express backend endpoints for LedgerGuard.
 
 - **02 Dec Update:** Tested dashboard responsiveness across desktop and mobile viewports and reviewed tab transition states.
+
+- **03 Dec Update:** Checked Redis lock expiration handling and confirmed clean error responses for invalid billing requests.
