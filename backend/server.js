@@ -1,5 +1,8 @@
+﻿require("dotenv").config();
+const { getKeys } = require("./src/config/keys");
 
-require("dotenv").config();
+// Fail fast at startup if RS256 public key is missing
+getKeys();
 
 const app = require("./src/app");
 
