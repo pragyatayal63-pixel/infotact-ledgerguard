@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, AlertOctagon, Info, Loader2, RefreshCw } from 'lucide-react';
 import type { Tenant } from '../../types/dashboard';
 import type { TransactionType, TransactionRecord } from '../../api/types';
@@ -38,6 +38,30 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [modalError, setModalError] = useState<string | null>(null);
   const [modalNotice, setModalNotice] = useState<string | null>(null);
+
+  const modalRef = useRef<HTMLDivElement>(null);
+  const firstInputRef = useRef<HTMLInputElement>(null);
+
+  // Keyboard accessibility: Escape key to close & focus management
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    // Autofocus input on open
+    setTimeout(() => {
+      firstInputRef.current?.focus();
+    }, 50);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, isSubmitting, onClose]);
 
   if (!isOpen) return null;
 
@@ -122,12 +146,20 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-5">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-200 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title"
+    >
+      <div
+        ref={modalRef}
+        className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 sm:space-y-5 my-auto max-h-[90vh] overflow-y-auto"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
+        <div className="flex items-center justify-between pb-3 sm:pb-3.5 border-b border-slate-100">
           <div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 id="modal-title" className="text-base font-bold text-slate-900">
               Record Billing Transaction
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -138,7 +170,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           <button
             onClick={onClose}
             disabled={isSubmitting}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-40"
+            aria-label="Close transaction modal"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-40 focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <X size={18} />
           </button>
@@ -146,14 +179,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
         {/* Notices & Errors */}
         {modalNotice && (
-          <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-700 flex items-center gap-2">
+          <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-700 flex items-center gap-2" role="status">
             <Info size={15} className="shrink-0" />
             <span>{modalNotice}</span>
           </div>
         )}
 
         {modalError && (
-          <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-start gap-2">
+          <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-start gap-2" role="alert">
             <AlertOctagon size={15} className="text-rose-600 shrink-0 mt-0.5" />
             <div className="flex-1">
               <p className="font-semibold">{modalError}</p>
@@ -168,7 +201,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           {/* Idempotent Event ID Display */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-slate-700 font-semibold flex items-center gap-1.5">
+              <label htmlFor="event-id-input" className="text-slate-700 font-semibold flex items-center gap-1.5">
                 <span>Idempotent Event ID</span>
                 <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded font-normal">
                   client generated
@@ -178,7 +211,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 type="button"
                 onClick={handleGenerateNewEventId}
                 disabled={isSubmitting}
-                className="text-[11px] text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer font-medium disabled:opacity-50"
+                className="text-[11px] text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer font-medium disabled:opacity-50 focus:outline-none focus:underline"
                 title="Only generate a new Event ID for a brand-new payment"
               >
                 <RefreshCw size={11} />
@@ -186,10 +219,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               </button>
             </div>
             <input
+              id="event-id-input"
               type="text"
               value={eventId}
               readOnly
-              className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-slate-700 font-mono text-[11px] outline-none cursor-not-allowed"
+              className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-slate-700 font-mono text-[11px] outline-none cursor-not-allowed select-all"
             />
             <p className="text-[10px] text-slate-400 mt-0.5">
               This exact ID is retained across retries to prevent duplicate billing via Redis distributed locks.
@@ -197,12 +231,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           </div>
 
           {/* Account ID & Transaction Type */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-slate-700 font-semibold mb-1">
+              <label htmlFor="account-id-input" className="block text-slate-700 font-semibold mb-1">
                 Account ID
               </label>
               <input
+                id="account-id-input"
+                ref={firstInputRef}
                 type="text"
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
@@ -214,10 +250,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-slate-700 font-semibold mb-1">
+              <label htmlFor="transaction-type-select" className="block text-slate-700 font-semibold mb-1">
                 Transaction Type
               </label>
               <select
+                id="transaction-type-select"
                 value={type}
                 onChange={(e) => setType(e.target.value as TransactionType)}
                 disabled={isSubmitting}
@@ -230,12 +267,13 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           </div>
 
           {/* Amount & Currency */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-slate-700 font-semibold mb-1">
+              <label htmlFor="amount-input" className="block text-slate-700 font-semibold mb-1">
                 Amount
               </label>
               <input
+                id="amount-input"
                 type="number"
                 step="0.01"
                 min="0.01"
@@ -249,10 +287,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-slate-700 font-semibold mb-1">
+              <label htmlFor="currency-input" className="block text-slate-700 font-semibold mb-1">
                 Currency
               </label>
               <input
+                id="currency-input"
                 type="text"
                 maxLength={3}
                 value={currency}
@@ -289,12 +328,12 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           )}
 
           {/* Actions */}
-          <div className="pt-2 flex items-center justify-end gap-2.5">
+          <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2 border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer disabled:opacity-40"
+              className="px-4 py-2 border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer disabled:opacity-40 transition-colors text-center focus:outline-none focus:ring-2 focus:ring-slate-300"
             >
               Cancel
             </button>
@@ -302,7 +341,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1"
             >
               {isSubmitting ? (
                 <>
