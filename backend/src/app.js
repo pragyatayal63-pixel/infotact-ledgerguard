@@ -4,6 +4,8 @@ const healthRoutes = require("./routes/health.routes");
 const authRoutes = require("./routes/auth.routes");
 const transactionRoutes = require("./routes/transaction.routes");
 const analyticsRoutes = require("./routes/analytics.routes");
+const authenticate = require("./middleware/authenticate");
+const { verifySignature } = require("./middleware/verifySignature");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 
 const app = express();
@@ -18,10 +20,13 @@ app.use(
 
 app.use(express.json());
 
+// Public routes (no token or signature required)
 app.use("/api/health", healthRoutes);
 app.use("/api/auth", authRoutes);
-app.use("/api/transactions", transactionRoutes);
-app.use("/api/analytics", analyticsRoutes);
+
+// Protected routes: express.json() -> authenticate -> verifySignature
+app.use("/api/transactions", authenticate, verifySignature, transactionRoutes);
+app.use("/api/analytics", authenticate, verifySignature, analyticsRoutes);
 
 // These two must stay last
 app.use(notFound);

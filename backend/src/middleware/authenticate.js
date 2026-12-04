@@ -1,30 +1,26 @@
-
 const { verifyToken } = require("../utils/jwt");
 const { httpError } = require("../utils/httpError");
 
-// API gateway: every protected request must carry a valid JWT
+// API gateway: every protected request must carry a valid RS256 JWT
 const authenticate = (req, res, next) => {
   try {
     const [scheme, token] = (req.header("Authorization") || "").split(" ");
     if (scheme !== "Bearer" || !token) {
-      throw httpError(401, "AUTH_REQUIRED", "Authorization: Bearer <token> is required");
+      throw httpError(401, "UNAUTHORIZED", "Unauthorized");
     }
 
     let payload;
     try {
       payload = verifyToken(token);
-    } catch (e) {
-      if (e.name === "TokenExpiredError") {
-        throw httpError(401, "TOKEN_EXPIRED", "Token expired, please log in again");
-      }
-      throw httpError(401, "TOKEN_INVALID", "Token is invalid");
+    } catch {
+      throw httpError(401, "UNAUTHORIZED", "Unauthorized");
     }
 
-    if (!payload.tenantId || !/^[a-z0-9_-]{2,30}$/.test(payload.tenantId)) {
-      throw httpError(401, "TOKEN_INVALID", "Token has no valid tenant");
+    if (!payload || !payload.tenantId || !/^[a-z0-9_-]{2,30}$/.test(payload.tenantId)) {
+      throw httpError(401, "UNAUTHORIZED", "Unauthorized");
     }
 
-    // The tenant now comes from the signed token, not from a header the client can change
+    // Tenant comes strictly from verified RS256 token claims
     req.user = { id: payload.sub, role: payload.role, tenantId: payload.tenantId };
     req.tenantId = payload.tenantId;
     return next();
