@@ -37,7 +37,15 @@ function App() {
               <Dashboard />
             </ProtectedRoute>
           }
-        />
+        >
+          <Route index element={null} />
+          <Route path="ledger" element={null} />
+          <Route path="analytics" element={null} />
+          <Route path="db-pools" element={null} />
+          <Route path="audit" element={null} />
+          <Route path="settings" element={null} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Route>
 
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

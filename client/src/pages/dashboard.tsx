@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { api, ApiError } from '../api/client';
 
@@ -31,13 +31,24 @@ import {
   demoAuditLogs,
   demoNotifications,
 } from '../data/mockData';
+import { exportTransactionsCsv } from '../utils/exportUtils';
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user: authUser, company: authCompany, logout } = useAuth();
 
-  // Navigation & Modal state
-  const [currentTab, setCurrentTab] = useState<DashboardTab>('overview');
+  // Route-derived active tab to guarantee two-way sync with URLs & browser navigation
+  const currentTab: DashboardTab = useMemo(() => {
+    const path = location.pathname.replace(/\/+$/, '') || '/dashboard';
+    if (path === '/dashboard/ledger') return 'ledger';
+    if (path === '/dashboard/analytics') return 'analytics';
+    if (path === '/dashboard/db-pools') return 'pools';
+    if (path === '/dashboard/audit') return 'audit';
+    if (path === '/dashboard/settings') return 'settings';
+    return 'overview';
+  }, [location.pathname]);
+
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
 
@@ -232,35 +243,34 @@ export default function Dashboard() {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
+  const handleMarkNotificationAsRead = (id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+    );
+  };
+
+  const handleDismissNotification = (id: string) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+  };
+
+  const handleClearAllNotifications = () => {
+    setNotifications([]);
+  };
+
   const handleLogout = () => {
     logout();
     navigate('/login');
   };
 
   const handleExportStatement = () => {
-    const csvContent =
-      'EventID,Account,Type,Amount,Currency,Status,CreatedTime,Reference\n' +
-      tenantTransactions
-        .map(
-          (t) =>
-            `"${t.eventId}","${t.accountId || 'ACC001'}","${t.type || 'credit'}","${t.amount}","${t.currency || 'INR'}","${t.status}","${t.timestamp}","${t.reference}"`
-        )
-        .join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ledgerguard-${activeTenant.slug}-statement.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    if (tenantTransactions.length === 0) return;
+    exportTransactionsCsv(tenantTransactions, activeTenant.slug, false);
   };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased flex flex-col">
       {/* Sidebar Navigation */}
       <Sidebar
-        currentTab={currentTab}
-        onSelectTab={setCurrentTab}
         activeTenant={activeTenant}
         user={user}
         onLogout={handleLogout}
@@ -272,12 +282,14 @@ export default function Dashboard() {
       <div className="lg:pl-64 flex-1 flex flex-col min-w-0">
         {/* Top Navbar */}
         <Navbar
-          currentTab={currentTab}
           user={user}
           company={authCompany}
           activeTenant={activeTenant}
           notifications={notifications}
           onMarkNotificationsAsRead={handleMarkNotificationsAsRead}
+          onMarkNotificationAsRead={handleMarkNotificationAsRead}
+          onDismissNotification={handleDismissNotification}
+          onClearAllNotifications={handleClearAllNotifications}
           onLogout={handleLogout}
           onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
           searchTerm={globalSearch}
@@ -307,7 +319,22 @@ export default function Dashboard() {
                 realBalance={balanceData}
               />
 
-              {/* Mid-Project Review Focus: Dynamic Tenant DB Isolation & Switching Benchmark */}
+              {/* Week 3 Data Visualization: Usage Trend & Microservice Expenditure Distribution */}
+              <UsageChart
+                activeTenant={activeTenant}
+                historicalData={currentHistorical}
+                serviceExpenses={currentServiceExpenses}
+                isLoading={isLedgerLoading}
+                onRefresh={refreshTransactionsAndBalance}
+              />
+
+              {/* Resource Consumption & Quotas */}
+              <ResourceLimitsGauge
+                activeTenant={activeTenant}
+                resources={currentResources}
+              />
+
+              {/* Tenant Dynamic DB Isolation & Latency Benchmark */}
               <DatabasePoolStatus
                 tenants={demoTenants}
                 activeTenant={activeTenant}
@@ -323,6 +350,7 @@ export default function Dashboard() {
                 isLoading={isLedgerLoading}
                 error={ledgerError}
                 onRetry={refreshTransactionsAndBalance}
+                tenantSlug={activeTenant.slug}
               />
             </>
           )}
@@ -338,6 +366,7 @@ export default function Dashboard() {
                 isLoading={isLedgerLoading}
                 error={ledgerError}
                 onRetry={refreshTransactionsAndBalance}
+                tenantSlug={activeTenant.slug}
               />
             </div>
           )}
@@ -345,11 +374,31 @@ export default function Dashboard() {
           {/* TAB 3: USAGE & ANALYTICS */}
           {currentTab === 'analytics' && (
             <div className="space-y-6">
+              {/* Analytics Header Summary */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+                    Cloud Infrastructure Telemetry &amp; Resource Allocation
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Real-time resource quota monitoring, historical telemetry curves, and service expenditure breakdowns
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                    Tenant: {activeTenant.name}
+                  </span>
+                </div>
+              </div>
+
               <UsageChart
                 activeTenant={activeTenant}
                 historicalData={currentHistorical}
                 serviceExpenses={currentServiceExpenses}
+                isLoading={isLedgerLoading}
+                onRefresh={refreshTransactionsAndBalance}
               />
+
               <ResourceLimitsGauge
                 activeTenant={activeTenant}
                 resources={currentResources}
@@ -359,21 +408,63 @@ export default function Dashboard() {
 
           {/* TAB 4: DYNAMIC DB POOLS */}
           {currentTab === 'pools' && (
-            <DatabasePoolStatus
-              tenants={demoTenants}
-              activeTenant={activeTenant}
-              onSelectTenant={() => {}}
-            />
+            <div className="space-y-6">
+              {/* Header Overview Card */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+                    Dynamic Database Connection Pools
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Multi-tenant isolated connection pools, cluster topologies, and real-time query latency benchmarks
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                    Active Context: {activeTenant.name}
+                  </span>
+                </div>
+              </div>
+
+              <DatabasePoolStatus
+                tenants={demoTenants}
+                activeTenant={activeTenant}
+                onSelectTenant={() => {}}
+                isLoading={isLedgerLoading}
+                onRefresh={refreshTransactionsAndBalance}
+              />
+            </div>
           )}
 
           {/* TAB 5: AUDIT & RESILIENCY */}
           {currentTab === 'audit' && (
-            <AuditResiliencyView
-              logs={demoAuditLogs}
-              activeTenant={activeTenant}
-              onOpenRecordModal={() => setIsRecordModalOpen(true)}
-              transactions={tenantTransactions}
-            />
+            <div className="space-y-6">
+              {/* Header Overview Card */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+                    Audit Trail &amp; Transaction State Resiliency
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Zero-knowledge event history, ACID session abort traces, and automated rollback consistency monitoring
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                    Tenant: {activeTenant.name}
+                  </span>
+                </div>
+              </div>
+
+              <AuditResiliencyView
+                logs={demoAuditLogs}
+                activeTenant={activeTenant}
+                onOpenRecordModal={() => setIsRecordModalOpen(true)}
+                transactions={tenantTransactions}
+                isLoading={isLedgerLoading}
+                onRefresh={refreshTransactionsAndBalance}
+              />
+            </div>
           )}
 
           {/* TAB 6: ENGINE SETTINGS */}
