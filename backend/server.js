@@ -1,7 +1,9 @@
 ﻿require("dotenv").config();
+const { validateEnv } = require("./src/config/env");
 const { getKeys } = require("./src/config/keys");
 
-// Fail fast at startup if RS256 public key is missing
+// Fail fast at startup if required env vars or RS256 keys are missing
+validateEnv();
 getKeys();
 
 const app = require("./src/app");

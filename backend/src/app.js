@@ -1,5 +1,7 @@
 ﻿const express = require("express");
+const helmet = require("helmet");
 const cors = require("cors");
+const rateLimit = require("express-rate-limit");
 const { traceId } = require("./middleware/traceId");
 const healthRoutes = require("./routes/health.routes");
 const authRoutes = require("./routes/auth.routes");
@@ -11,20 +13,41 @@ const { notFound, errorHandler } = require("./middleware/errorHandler");
 
 const app = express();
 
+app.disable("x-powered-by");
+
 // Mount traceId first so rejected requests are traced too
 app.use(traceId);
+app.use(helmet());
+
+const allowedOrigins = (
+  process.env.CORS_ORIGINS ||
+  process.env.CORS_ORIGIN ||
+  "http://localhost:5173"
+)
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 app.use(
   cors({
-    origin: (process.env.CORS_ORIGIN || "http://localhost:5173")
-      .split(",")
-      .map((s) => s.trim()),
+    origin: allowedOrigins,
   })
 );
 
-app.use(express.json());
+app.use(
+  "/api",
+  rateLimit({
+    windowMs: 60_000,
+    limit: 100,
+    standardHeaders: true,
+    legacyHeaders: false,
+  })
+);
 
-// Public routes (no token or signature required)
+app.use(express.json({ limit: "100kb" }));
+
+// Public routes (no token or signature required, does not touch tenant DBs)
+app.use("/health", healthRoutes);
 app.use("/api/health", healthRoutes);
 app.use("/api/auth", authRoutes);
 
