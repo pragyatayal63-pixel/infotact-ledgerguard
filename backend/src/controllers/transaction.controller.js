@@ -1,4 +1,6 @@
-const { withLock } = require("../../utils/distributedLock");
+﻿const { withLock } = require("../../utils/distributedLock");
+const logger = require("../utils/logger");
+const { getTraceId } = require("../middleware/traceId");
 
 // One format for every failure: { success:false, error:{ code, message } }
 const fail = (res, status, code, message) =>
@@ -32,6 +34,11 @@ const createTransaction = async (req, res, next) => {
     const cleanEventId = eventId.trim();
     const cleanAccountId = accountId.trim();
 
+    logger.info(
+      { traceId: getTraceId(), tenantId: tenantKey, eventId: cleanEventId, accountId: cleanAccountId, type },
+      "ledger operation started"
+    );
+
     // Failure demo only works in development, never in production
     const forceFailure =
       simulateFailure === true && process.env.NODE_ENV !== "production";
@@ -45,6 +52,10 @@ const createTransaction = async (req, res, next) => {
         // 4. Idempotent replay check inside the lock
         const existingTx = await Transaction.findOne({ eventId: cleanEventId }).lean();
         if (existingTx) {
+          logger.info(
+            { traceId: getTraceId(), tenantId: tenantKey, eventId: cleanEventId },
+            "idempotent replay detected"
+          );
           const existingAccount = await Account.findOne({
             accountId: existingTx.accountId,
           }).lean();
@@ -149,6 +160,27 @@ const createTransaction = async (req, res, next) => {
               data: { transaction, balance: updatedAccount.balance },
             };
           });
+
+          logger.info(
+            {
+              traceId: getTraceId(),
+              tenantId: tenantKey,
+              eventId: cleanEventId,
+              transactionId: result?.data?.transaction?._id,
+            },
+            "transaction committed"
+          );
+        } catch (txErr) {
+          logger.warn(
+            {
+              traceId: getTraceId(),
+              tenantId: tenantKey,
+              eventId: cleanEventId,
+              code: txErr.code || "TX_ERROR",
+            },
+            "transaction rolled back"
+          );
+          throw txErr;
         } finally {
           await session.endSession();
         }
