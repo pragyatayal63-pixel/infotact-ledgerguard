@@ -16,6 +16,7 @@ interface SummaryCardsProps {
   pendingCount?: number;
   failedCount?: number;
   realBalance?: { accountId: string; balance: number; currency: string } | null;
+  isLoading?: boolean;
 }
 
 export const SummaryCards: React.FC<SummaryCardsProps> = ({
@@ -25,11 +26,37 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
   pendingCount = 0,
   failedCount = 0,
   realBalance,
+  isLoading = false,
 }) => {
   const currentAmount = realBalance ? realBalance.balance : activeTenant.currentSpend;
   const usagePercentage = Math.round(
     (currentAmount / activeTenant.monthlyBudget) * 100
   );
+
+  if (isLoading && !realBalance) {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5" aria-busy="true" aria-label="Loading summary metrics">
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <div
+            key={`summary-skeleton-${idx}`}
+            className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs animate-pulse space-y-4"
+          >
+            <div className="flex items-start justify-between">
+              <div className="h-3 bg-slate-200 rounded w-28" />
+              <div className="w-9 h-9 rounded-xl bg-slate-200" />
+            </div>
+            <div className="space-y-2">
+              <div className="h-7 bg-slate-200 rounded w-36" />
+              <div className="h-3 bg-slate-100 rounded w-24" />
+            </div>
+            <div className="pt-3 border-t border-slate-100">
+              <div className="h-2 bg-slate-100 rounded w-full" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">

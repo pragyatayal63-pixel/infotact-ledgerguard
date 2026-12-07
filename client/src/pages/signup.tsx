@@ -37,6 +37,22 @@ export default function Signup() {
     e.preventDefault();
     setErrorMessage(null);
 
+    if (!name.trim()) {
+      setErrorMessage('Full name is required.');
+      return;
+    }
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorMessage('Please enter a valid work email address.');
+      return;
+    }
+
+    if (!companyName.trim()) {
+      setErrorMessage('Company name is required.');
+      return;
+    }
+
     if (password !== confirmPassword) {
       setErrorMessage('Passwords do not match. Please verify.');
       return;
@@ -118,19 +134,20 @@ export default function Signup() {
           </div>
 
           {errorMessage && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-start gap-2">
+            <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-start gap-2">
               <AlertCircle size={15} className="text-rose-600 shrink-0 mt-0.5" />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          <form onSubmit={handleCreateAccount} className="space-y-3.5 text-xs">
+          <form onSubmit={handleCreateAccount} className="space-y-3.5 text-xs" noValidate>
             {/* Full Name */}
             <div>
-              <label className="block text-slate-700 font-semibold mb-1">
+              <label htmlFor="signup-name" className="block text-slate-700 font-semibold mb-1">
                 Full Name
               </label>
               <input
+                id="signup-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}

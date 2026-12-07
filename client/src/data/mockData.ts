@@ -217,6 +217,11 @@ export const demoHistoricalUsage: Record<string, Record<string, HistoricalUsageP
       { timeLabel: 'Week 3', cost: 3050, requests: 2350, computeHours: 490 },
       { timeLabel: 'Week 4', cost: 2560, requests: 1980, computeHours: 420 },
     ],
+    '90D': [
+      { timeLabel: 'Month 1', cost: 9300, requests: 7100, computeHours: 1460 },
+      { timeLabel: 'Month 2', cost: 10450, requests: 8050, computeHours: 1650 },
+      { timeLabel: 'Month 3', cost: 10840, requests: 8400, computeHours: 1720 },
+    ],
     '6M': [
       { timeLabel: 'Jun', cost: 8200, requests: 6200, computeHours: 1250 },
       { timeLabel: 'Jul', cost: 8950, requests: 6800, computeHours: 1380 },
@@ -250,6 +255,11 @@ export const demoHistoricalUsage: Record<string, Record<string, HistoricalUsageP
       { timeLabel: 'Week 3', cost: 1790, requests: 1340, computeHours: 290 },
       { timeLabel: 'Week 4', cost: 1480, requests: 1120, computeHours: 245 },
     ],
+    '90D': [
+      { timeLabel: 'Month 1', cost: 5500, requests: 4100, computeHours: 880 },
+      { timeLabel: 'Month 2', cost: 6100, requests: 4600, computeHours: 980 },
+      { timeLabel: 'Month 3', cost: 6450, requests: 4900, computeHours: 1040 },
+    ],
     '6M': [
       { timeLabel: 'Jun', cost: 4900, requests: 3700, computeHours: 780 },
       { timeLabel: 'Jul', cost: 5300, requests: 4000, computeHours: 850 },
@@ -282,6 +292,11 @@ export const demoHistoricalUsage: Record<string, Record<string, HistoricalUsageP
       { timeLabel: 'Week 2', cost: 830, requests: 620, computeHours: 135 },
       { timeLabel: 'Week 3', cost: 890, requests: 670, computeHours: 145 },
       { timeLabel: 'Week 4', cost: 740, requests: 560, computeHours: 122 },
+    ],
+    '90D': [
+      { timeLabel: 'Month 1', cost: 2750, requests: 2050, computeHours: 440 },
+      { timeLabel: 'Month 2', cost: 3050, requests: 2300, computeHours: 490 },
+      { timeLabel: 'Month 3', cost: 3200, requests: 2450, computeHours: 520 },
     ],
     '6M': [
       { timeLabel: 'Jun', cost: 2400, requests: 1800, computeHours: 390 },

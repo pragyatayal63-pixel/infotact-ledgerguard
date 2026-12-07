@@ -20,8 +20,21 @@ import type {
   BillingTransaction,
   Tenant,
   NotificationItem,
+  TransactionStatus,
 } from '../types/dashboard';
-import type { TransactionRecord, TransactionType, BalanceResponseData } from '../api/types';
+import type {
+  TransactionRecord,
+  TransactionType,
+  BalanceResponseData,
+  BackendTransactionStatus,
+} from '../api/types';
+
+function mapBackendStatus(status: BackendTransactionStatus): TransactionStatus {
+  if (status === 'completed') return 'committed';
+  if (status === 'pending') return 'pending';
+  if (status === 'failed') return 'failed';
+  return 'pending';
+}
 
 import {
   demoTenants,
@@ -108,6 +121,8 @@ export default function Dashboard() {
   useEffect(() => {
     let ignore = false;
     async function initData() {
+      setIsLedgerLoading(true);
+      setLedgerError(null);
       try {
         const [balRes, txRes] = await Promise.all([
           api.getBalance('ACC001'),
@@ -147,7 +162,7 @@ export default function Dashboard() {
       serviceName: `${tx.type === 'credit' ? 'Account Credit' : 'Account Debit'} (${tx.currency})`,
       category: 'API Gateway',
       amount: tx.amount,
-      status: 'committed', // Map backend 'completed' -> 'committed'
+      status: mapBackendStatus(tx.status),
       timestamp: new Date(tx.createdAt).toLocaleString(),
       reference: tx._id,
       units: `${tx.type === 'credit' ? '+' : '-'}${tx.amount} ${tx.currency}`,
@@ -298,6 +313,26 @@ export default function Dashboard() {
 
         {/* Dashboard Main Content Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl w-full mx-auto">
+          {/* Global API Connectivity Error Banner */}
+          {ledgerError && (
+            <div
+              role="alert"
+              className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
+            >
+              <div>
+                <span className="font-bold">Backend Sync Warning: </span>
+                <span>{ledgerError}</span>
+              </div>
+              <button
+                onClick={refreshTransactionsAndBalance}
+                disabled={isLedgerLoading}
+                className="px-3 py-1.5 rounded-xl bg-white border border-rose-200 hover:bg-rose-100 text-rose-700 font-semibold transition-colors cursor-pointer disabled:opacity-50 self-start sm:self-auto"
+              >
+                {isLedgerLoading ? 'Retrying...' : 'Retry Sync'}
+              </button>
+            </div>
+          )}
+
           {/* TAB 1: OVERVIEW */}
           {currentTab === 'overview' && (
             <>
@@ -317,6 +352,7 @@ export default function Dashboard() {
                 pendingCount={pendingCount}
                 failedCount={failedCount}
                 realBalance={balanceData}
+                isLoading={isLedgerLoading}
               />
 
               {/* Week 3 Data Visualization: Usage Trend & Microservice Expenditure Distribution */}

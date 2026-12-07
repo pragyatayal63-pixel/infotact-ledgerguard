@@ -20,8 +20,19 @@ export default function Login() {
     setErrorMessage(null);
     clearNotice();
 
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorMessage('Please enter a valid work email address.');
+      return;
+    }
+
+    if (!password) {
+      setErrorMessage('Please enter your password.');
+      return;
+    }
+
     try {
-      await login({ email: email.trim(), password });
+      await login({ email: trimmedEmail, password });
       navigate('/dashboard');
     } catch (err) {
       if (err instanceof ApiError) {
@@ -77,25 +88,26 @@ export default function Login() {
           )}
 
           {errorMessage && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-start gap-2">
+            <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-start gap-2">
               <AlertCircle size={15} className="text-rose-600 shrink-0 mt-0.5" />
               <span>{errorMessage}</span>
             </div>
           )}
 
           {forgotMsg && (
-            <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-700">
+            <div role="status" className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-700">
               Demo Mode: Password reset link simulation triggered.
             </div>
           )}
 
-          <form onSubmit={handleSignIn} className="space-y-4 text-xs">
+          <form onSubmit={handleSignIn} className="space-y-4 text-xs" noValidate>
             {/* Email Field */}
             <div>
-              <label className="block text-slate-700 font-semibold mb-1.5">
+              <label htmlFor="login-email" className="block text-slate-700 font-semibold mb-1.5">
                 Work Email
               </label>
               <input
+                id="login-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -109,7 +121,7 @@ export default function Login() {
             {/* Password Field */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-slate-700 font-semibold">
+                <label htmlFor="login-password" className="text-slate-700 font-semibold">
                   Password
                 </label>
                 <button
@@ -123,6 +135,7 @@ export default function Login() {
 
               <div className="relative">
                 <input
+                  id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

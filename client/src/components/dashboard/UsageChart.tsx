@@ -56,7 +56,7 @@ export const UsageChart: React.FC<UsageChartProps> = ({
   isLoading = false,
   onRefresh,
 }) => {
-  const [timeScope, setTimeScope] = useState<'24H' | '7D' | '30D' | '6M'>('7D');
+  const [timeScope, setTimeScope] = useState<'7D' | '30D' | '90D' | '6M'>('7D');
   const [metricView, setMetricView] = useState<'cost' | 'requests' | 'compute'>('cost');
 
   // ── Export feedback state ─────────────────────────────────────────────────
@@ -164,7 +164,15 @@ export const UsageChart: React.FC<UsageChartProps> = ({
     maintainAspectRatio: false,
     plugins: {
       legend: {
-        display: false,
+        display: true,
+        position: 'top',
+        align: 'end',
+        labels: {
+          boxWidth: 10,
+          usePointStyle: true,
+          color: '#475569',
+          font: { size: 11, weight: 'bold' },
+        },
       },
       tooltip: {
         backgroundColor: '#FFFFFF',
@@ -188,9 +196,26 @@ export const UsageChart: React.FC<UsageChartProps> = ({
       x: {
         grid: { color: '#F1F5F9' },
         ticks: { color: '#64748B', font: { size: 11 } },
+        title: {
+          display: true,
+          text: `Time Period (${timeScope})`,
+          color: '#64748B',
+          font: { size: 11, weight: 'bold' },
+        },
       },
       y: {
         grid: { color: '#F1F5F9' },
+        title: {
+          display: true,
+          text:
+            metricView === 'cost'
+              ? 'Expenditure (USD)'
+              : metricView === 'requests'
+              ? 'API Requests (k)'
+              : 'Compute (vCPU-hrs)',
+          color: '#64748B',
+          font: { size: 11, weight: 'bold' },
+        },
         ticks: {
           color: '#64748B',
           font: { size: 11 },
@@ -201,7 +226,7 @@ export const UsageChart: React.FC<UsageChartProps> = ({
         },
       },
     },
-  }), [metricView]);
+  }), [metricView, timeScope]);
 
   const doughnutData = useMemo(() => ({
     labels: serviceExpenses.map((s) => s.service),
@@ -240,15 +265,15 @@ export const UsageChart: React.FC<UsageChartProps> = ({
   return (
     <div className="space-y-4">
       {/* Week 3 notice banner */}
-      <div className="bg-slate-50 border border-slate-200/90 rounded-xl px-4 py-2.5 text-xs text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
+      <div className="bg-amber-50/70 border border-amber-200/90 rounded-xl px-4 py-2.5 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
         <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />
+          <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
           <span>
-            <strong>Week 3 Data Visualization:</strong> Interactive Chart.js telemetry rendering usage expenditure trends and microservice distribution.
+            <strong>Week 3 Data Visualization (Demo Fallback):</strong> Chart.js renders simulated historical expenditure and service breakdown metrics until a backend analytics endpoint is available.
           </span>
         </div>
-        <span className="text-[10px] font-semibold bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-full shrink-0">
-          Telemetry Active
+        <span className="text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-0.5 rounded-full shrink-0">
+          Demo Telemetry
         </span>
       </div>
 
@@ -306,7 +331,7 @@ export const UsageChart: React.FC<UsageChartProps> = ({
 
               {/* Time Scope Toggle */}
               <div className="flex items-center bg-slate-50 p-1 rounded-xl border border-slate-200/80 text-xs font-semibold">
-                {(['24H', '7D', '30D', '6M'] as const).map((sc) => (
+                {(['7D', '30D', '90D', '6M'] as const).map((sc) => (
                   <button
                     key={sc}
                     onClick={() => setTimeScope(sc)}

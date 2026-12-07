@@ -18,6 +18,7 @@ import {
   DollarSign,
   CheckCheck,
   Download,
+  ArrowUpDown,
 } from 'lucide-react';
 import type { BillingTransaction } from '../../types/dashboard';
 import { exportTransactionsCsv } from '../../utils/exportUtils';
@@ -35,6 +36,8 @@ interface LedgerTableProps {
 
 type StatusOption = 'all' | 'committed' | 'pending' | 'failed' | 'rolled_back';
 type TypeOption = 'all' | 'credit' | 'debit';
+type SortField = 'eventId' | 'amount' | 'status' | 'timestamp';
+type SortDirection = 'asc' | 'desc';
 
 // Helper to safely parse transaction timestamps (supports ISO strings & display dates)
 function parseTxDate(timestampStr: string): Date | null {
@@ -83,6 +86,20 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     setExportToast(kind);
     exportToastTimerRef.current = setTimeout(() => setExportToast('idle'), 3000);
   }, []);
+
+  // Sorting State
+  const [sortField, setSortField] = useState<SortField | null>(null);
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+    setCurrentPage(1);
+  };
 
   // Pagination & Modal
   const [selectedTx, setSelectedTx] = useState<BillingTransaction | null>(null);
@@ -167,12 +184,34 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
     });
   }, [transactions, searchTerm, statusFilter, typeFilter, startDate, endDate, minAmount, maxAmount]);
 
+  // Apply optional sorting
+  const sorted = useMemo(() => {
+    if (!sortField) return filtered;
+    const copy = [...filtered];
+    copy.sort((a, b) => {
+      let cmp = 0;
+      if (sortField === 'amount') {
+        cmp = a.amount - b.amount;
+      } else if (sortField === 'eventId') {
+        cmp = a.eventId.localeCompare(b.eventId);
+      } else if (sortField === 'status') {
+        cmp = a.status.localeCompare(b.status);
+      } else if (sortField === 'timestamp') {
+        const da = parseTxDate(a.timestamp)?.getTime() ?? 0;
+        const db = parseTxDate(b.timestamp)?.getTime() ?? 0;
+        cmp = da - db;
+      }
+      return sortDirection === 'asc' ? cmp : -cmp;
+    });
+    return copy;
+  }, [filtered, sortField, sortDirection]);
+
   // Pagination slices
-  const totalPages = Math.ceil(filtered.length / itemsPerPage) || 1;
+  const totalPages = Math.ceil(sorted.length / itemsPerPage) || 1;
   const currentItems = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
-    return filtered.slice(start, start + itemsPerPage);
-  }, [filtered, currentPage, itemsPerPage]);
+    return sorted.slice(start, start + itemsPerPage);
+  }, [sorted, currentPage, itemsPerPage]);
 
   const exportCSV = useCallback(() => {
     if (filtered.length === 0) {
@@ -588,12 +627,48 @@ export const LedgerTable: React.FC<LedgerTableProps> = ({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-slate-50/75 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              <th className="py-3 px-5">Event ID</th>
+              <th className="py-3 px-5">
+                <button
+                  type="button"
+                  onClick={() => handleSort('eventId')}
+                  className="inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer uppercase"
+                >
+                  <span>Event ID</span>
+                  <ArrowUpDown size={11} className={sortField === 'eventId' ? 'text-blue-600' : 'text-slate-400'} />
+                </button>
+              </th>
               <th className="py-3 px-4">Account</th>
               <th className="py-3 px-4">Type</th>
-              <th className="py-3 px-4 text-right">Amount</th>
-              <th className="py-3 px-5 text-center">Status</th>
-              <th className="py-3 px-4">Created Time</th>
+              <th className="py-3 px-4 text-right">
+                <button
+                  type="button"
+                  onClick={() => handleSort('amount')}
+                  className="inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer uppercase ml-auto"
+                >
+                  <span>Amount</span>
+                  <ArrowUpDown size={11} className={sortField === 'amount' ? 'text-blue-600' : 'text-slate-400'} />
+                </button>
+              </th>
+              <th className="py-3 px-5 text-center">
+                <button
+                  type="button"
+                  onClick={() => handleSort('status')}
+                  className="inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer uppercase mx-auto"
+                >
+                  <span>Status</span>
+                  <ArrowUpDown size={11} className={sortField === 'status' ? 'text-blue-600' : 'text-slate-400'} />
+                </button>
+              </th>
+              <th className="py-3 px-4">
+                <button
+                  type="button"
+                  onClick={() => handleSort('timestamp')}
+                  className="inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer uppercase"
+                >
+                  <span>Created Time</span>
+                  <ArrowUpDown size={11} className={sortField === 'timestamp' ? 'text-blue-600' : 'text-slate-400'} />
+                </button>
+              </th>
               <th className="py-3 px-4 text-right">Action</th>
             </tr>
           </thead>

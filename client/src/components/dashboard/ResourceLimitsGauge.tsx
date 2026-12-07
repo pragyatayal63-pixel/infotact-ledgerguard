@@ -18,10 +18,10 @@ export const ResourceLimitsGauge: React.FC<ResourceLimitsGaugeProps> = ({
   activeTenant,
   resources,
 }) => {
-  const percentUsed = Math.min(
-    100,
-    Math.round((activeTenant.currentSpend / activeTenant.monthlyBudget) * 100)
-  );
+  const percentUsed =
+    activeTenant.monthlyBudget > 0
+      ? Math.min(100, Math.round((activeTenant.currentSpend / activeTenant.monthlyBudget) * 100))
+      : 0;
   const remainingBudget = Math.max(0, activeTenant.monthlyBudget - activeTenant.currentSpend);
 
   const getCategoryIcon = (category: string) => {
@@ -127,8 +127,11 @@ export const ResourceLimitsGauge: React.FC<ResourceLimitsGaugeProps> = ({
 
       {/* Itemized Resources */}
       <div className="space-y-3">
-        <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-          Service Resource Limits
+        <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center justify-between">
+          <span>Service Resource Limits</span>
+          <span className="text-[10px] font-medium normal-case text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+            Demo Quota Breakdown
+          </span>
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
